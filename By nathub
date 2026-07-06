@@ -1,0 +1,201 @@
+local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
+
+local Window = Fluent:CreateWindow({
+    Title = "NatHub",
+    SubTitle = "by xzllxz0",
+    TabWidth = 140,
+    Size = UDim2.fromOffset(460, 360),
+    Acrylic = false,
+    Theme = "Dark",
+    MinimizeKey = Enum.KeyCode.LeftControl
+})
+
+local Tabs = {
+    Main = Window:AddTab({ Title = "Main", Icon = "home" }),
+    Settings = Window:AddTab({ Title = "Settings", Icon = "settings" })
+}
+
+local LocalPlayer = game:GetService("Players").LocalPlayer
+local AutoTPEnabled = false
+local InvisibleEnabled = false
+local TravelSpeed = 4 -- Qadam kattaligi (Tezlik)
+local NoClipConnection = nil
+
+-- Floating Top Button Setup
+local CoreGui = game:GetService("CoreGui")
+local ScreenGui = Instance.new("ScreenGui")
+local OpenButton = Instance.new("TextButton")
+local UICorner = Instance.new("UICorner")
+local UIStroke = Instance.new("UIStroke")
+
+ScreenGui.Name = "NatHubFloatingUI"
+ScreenGui.Parent = CoreGui
+OpenButton.Name = "OpenButton"
+OpenButton.Parent = ScreenGui
+OpenButton.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+OpenButton.Position = UDim2.new(0.5, -45, 0, 10)
+OpenButton.Size = UDim2.new(0, 90, 0, 28)
+OpenButton.Font = Enum.Font.GothamBold
+OpenButton.Text = "NatHub"
+OpenButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+OpenButton.TextSize = 13
+OpenButton.Active = true
+OpenButton.Draggable = true
+UICorner.CornerRadius = UDim.new(0, 6)
+UICorner.Parent = OpenButton
+UIStroke.Color = Color3.fromRGB(0, 150, 255)
+UIStroke.Thickness = 1
+UIStroke.Parent = OpenButton
+
+OpenButton.MouseButton1Click:Connect(function()
+    Window:Minimize()
+end)
+
+-- TARGET CFRAME
+local TargetCFrame = CFrame.new(170.109894, 17.3929844, 421.032013, 0.0241459608, -0, -0.999708474, 0, 1, -0, 0.999708474, 0, 0.0241459608)
+
+-- ==========================================
+-- NO-CLIP CONTROLLER (PREVENTS STUCKING)
+-- ==========================================
+local function SetNoClip(state)
+    if state then
+        if not NoClipConnection then
+            NoClipConnection = game:GetService("RunService").Stepped:Connect(function()
+                local character = LocalPlayer.Character
+                if character then
+                    for _, part in pairs(character:GetDescendants()) do
+                        if part:IsA("BasePart") then
+                            part.CanCollide = false
+                        end
+                    end
+                end
+            end)
+        end
+    else
+        if NoClipConnection then
+            NoClipConnection:Disconnect()
+            NoClipConnection = nil
+        end
+    end
+end
+
+-- ==========================================
+-- GHOST TRANSPARENCY INVISIBLE
+-- ==========================================
+local function SetGhostInvisible(state)
+    local character = LocalPlayer.Character
+    if not character then return end
+    
+    for _, part in pairs(character:GetDescendants()) do
+        if part:IsA("BasePart") or part:IsA("Decal") then
+            part.Transparency = state and 1 or 0
+        elseif part:IsA("BillboardGui") or part:IsA("SurfaceGui") then
+            part.Enabled = not state
+        end
+    end
+end
+
+-- ==========================================
+-- SMOOTH VECTOR DELTA MOVEMENT (NO FREEZE)
+-- ==========================================
+local function ExecuteDeltaMovement()
+    local character = LocalPlayer.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChild("Humanoid")
+    
+    if not root or not humanoid then return end
+
+    SetNoClip(true)
+    
+    -- Xarakter qotib qolmasligi uchun unga normal holat beriladi
+    humanoid:ChangeState(Enum.HumanoidStateType.Running)
+
+    while AutoTPEnabled and root and humanoid do
+        local currentPos = root.Position
+        local targetPos = TargetCFrame.Position
+        local distance = (targetPos - currentPos).Magnitude
+
+        if distance < 5 then
+            root.CFrame = TargetCFrame
+            break
+        end
+
+        -- Inertsiya va tezlikni jilovlash uchun kuchni nollaymiz
+        root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+        root.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+
+        -- Har kadrda oz-ozdan koordinatani manzilga surish
+        local direction = (targetPos - currentPos).Unit
+        root.CFrame = CFrame.new(root.Position + (direction * TravelSpeed)) * TargetCFrame.Rotation
+        
+        game:GetService("RunService").Heartbeat:Wait()
+    end
+
+    if not AutoTPEnabled then
+        SetNoClip(false)
+    end
+end
+
+-- ==========================================
+-- BACKGROUND LOOP
+-- ==========================================
+task.spawn(function()
+    while true do
+        task.wait(0.5)
+        if AutoTPEnabled then
+            pcall(function()
+                local character = LocalPlayer.Character
+                local root = character and character:FindFirstChild("HumanoidRootPart")
+                if root then
+                    local currentDist = (TargetCFrame.Position - root.Position).Magnitude
+                    if currentDist > 8 then
+                        ExecuteDeltaMovement()
+                        task.wait(3)
+                    end
+                end
+            end)
+        end
+    end
+end)
+
+-- ==========================================
+-- UI CONTROLS
+-- ==========================================
+
+Tabs.Main:AddToggle("AutoTPToggle", {
+    Title = "Auto-TP Loop",
+    Description = "",
+    Default = false,
+    Callback = function(Value)
+        AutoTPEnabled = Value
+        if AutoTPEnabled then
+            ExecuteDeltaMovement()
+        else
+            SetNoClip(false)
+        end
+    end
+})
+
+Tabs.Main:AddToggle("InvisibleToggle", {
+    Title = "Ghost Invisible",
+    Description = "",
+    Default = false,
+    Callback = function(Value)
+        InvisibleEnabled = Value
+        SetGhostInvisible(Value)
+    end
+})
+
+Tabs.Settings:AddSlider("SpeedSlider", {
+    Title = "Travel Speed",
+    Description = "",
+    Min = 2,
+    Max = 10,
+    Default = 4,
+    Rounding = 0,
+    Callback = function(Value)
+        TravelSpeed = Value
+    end
+})
+
+Window:SelectTab(1)
